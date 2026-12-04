@@ -21,6 +21,15 @@ fn main() {
         }
         println!("cargo:rustc-link-search=framework=/Library/Frameworks");
         println!("cargo:rustc-link-arg=-Wl,-rpath,/Library/Frameworks");
+        for path in ["/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS"] {
+            if std::path::Path::new(path).exists() {
+                println!("cargo:rustc-link-arg=-Wl,-rpath,{path}");
+            }
+        }
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path/../Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path");
     }
     if !target.contains("windows") {
         return;

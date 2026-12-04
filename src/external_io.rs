@@ -1007,6 +1007,15 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires the NDI 6 runtime"]
+    fn ndi_runtime_loads() {
+        let mut output = OutputManager::new();
+        let result = output.start_ndi("NTSC Synth runtime probe", 16, 16, false);
+        output.shutdown();
+        assert!(result.is_ok(), "NDI runtime failed to load: {}", result.unwrap_err());
+    }
+
+    #[test]
     fn output_hub_keeps_only_the_latest_bgra_frame() {
         let hub = FrameHub::new();
         hub.set_enabled(true);
