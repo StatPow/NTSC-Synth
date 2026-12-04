@@ -38,7 +38,7 @@ epaint_default_fonts = "0.37"
 mimalloc = { version = "0.1", default-features = false }
 # (v0.8.148) the logo's lettering drawn from its vector file (paths only: no text, no images)
 resvg = { version = "0.50", default-features = false }
-rustjay-io = { git = "https://github.com/BlueJayLouche/rustjay-engine.git", rev = "a4eb763eab8a8ee992cfe0c8d7c447522c03c16c", default-features = false, features = ["ndi", "webcam"] }
+rustjay-io = { version = "=0.2.0", default-features = false, features = ["ndi", "webcam"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 syphon-core = "0.4.1"

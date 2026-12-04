@@ -3065,7 +3065,8 @@ dependencies = [
 [[package]]
 name = "rustjay-core"
 version = "0.2.0"
-source = "git+https://github.com/BlueJayLouche/rustjay-engine.git?rev=a4eb763eab8a8ee992cfe0c8d7c447522c03c16c#a4eb763eab8a8ee992cfe0c8d7c447522c03c16c"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "59c9a02a369632c3f9e782e8055f30636e2fd17daa2497fe3e7c6f485bccc3e4"
 dependencies = [
  "bytemuck",
  "log",
@@ -3078,7 +3079,8 @@ dependencies = [
 [[package]]
 name = "rustjay-io"
 version = "0.2.0"
-source = "git+https://github.com/BlueJayLouche/rustjay-engine.git?rev=a4eb763eab8a8ee992cfe0c8d7c447522c03c16c#a4eb763eab8a8ee992cfe0c8d7c447522c03c16c"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12dd86a064782a80f2e86182865b4e18ad378112dda1b5b85d5fb1b69448a6c3"
 dependencies = [
  "anyhow",
  "bytemuck",
