@@ -23,6 +23,21 @@ The .exe gets its icon only if MinGW's `windres` is on the PATH, for example fro
 Otherwise the build prints a warning and Explorer shows a generic icon. The program's own windows
 show the icon either way.
 
+## On macOS (Apple Silicon)
+
+1. Install the Xcode Command Line Tools with `xcode-select --install`.
+2. Install Rust from <https://rustup.rs>.
+3. Build and run from the source folder:
+
+   ```sh
+   cargo build --release
+   ./target/release/ntsc_synth
+   ```
+
+The main app uses Metal through wgpu and needs no extra native libraries. To open video files and
+record output, install ffmpeg and keep it on the PATH, for example with `brew install ffmpeg`.
+CRTX is separate: it needs Vulkan ray tracing and has not been verified on macOS.
+
 ## On Linux, for Windows
 
 This is how the released .exe is built (Debian / Ubuntu):
