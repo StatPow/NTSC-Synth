@@ -3,13 +3,13 @@
 use super::{Fig, Page, Section, Setting, B};
 
 pub static PAGE: Page = Page {
-    tagline: "Plays a video file, a still image or a folder of videos, or draws one of 22 broadcast test patterns. The picture and the sound of a patch start here.",
+    tagline: "Plays video files, live video, still images or folders of videos, or draws one of 22 broadcast test patterns. The picture and the sound of a patch start here.",
     intro: &[
         Section {
             id: "overview",
             head: "What it does",
             body: &[
-                B::P("The Source turns a file, or a built-in test pattern, into the raw picture the rest of the patch works on. It does not make a video signal yet. It puts out the picture as three colour signals (**R**, **G** and **B**) and a brightness signal (**Luma**), scanned line by line at the timing of the TV standard the patch runs in: 525 lines for NTSC and PAL-M, 625 for the other PAL standards and SECAM."),
+                B::P("The Source turns a file, live input, or built-in test pattern into the raw picture the rest of the patch works on. It does not make a video signal yet. It puts out the picture as three colour signals (**R**, **G** and **B**) and a brightness signal (**Luma**), scanned line by line at the timing of the TV standard the patch runs in: 525 lines for NTSC and PAL-M, 625 for the other PAL standards and SECAM."),
                 B::P("To get a real analog signal, patch the Source into an **Encoder**. The Encoder combines the colour signals into composite video, the single wire that carried colour television. Everything after it (cables, tapes, transmitters, the TV) works on that signal."),
                 B::Fig(Fig::SourceFlow, "A typical patch. The Source makes the picture, the Encoder makes the video signal, the modules after it age the signal, the TV shows it."),
                 B::P("The sound of the file (or the test tone) travels with the picture through every cable. It is also on the three Audio jacks, so it can be patched like any other signal."),
@@ -19,11 +19,12 @@ pub static PAGE: Page = Page {
             id: "use",
             head: "Choosing what it plays",
             body: &[
-                B::P("The three buttons above the settings choose what the Source plays:"),
+                B::P("The buttons and live-source menu above the settings choose what the Source plays:"),
                 B::Terms(&[
                     ("Open video / image…", "Plays a file. Video: MP4, MKV, MOV, AVI, WebM, MPEG, TS, WMV, FLV and VOB (anything ffmpeg reads). Images: PNG, JPEG, BMP, WebP, TIFF and TGA are held on screen; an animated GIF plays like a short clip. You can also drop a file on the window."),
                     ("Open folder (playlist)…", "Plays every video in a folder, one after the other, in the order set by **Folder: order**. The previous and next buttons of the transport bar move through the list."),
-                    ("Test pattern", "Closes the file or folder and shows the test pattern chosen in **Test pattern (no file)**."),
+                    ("Test pattern", "Closes the file, folder or live stream and shows the test pattern chosen in **Test pattern (no file)**."),
+                    ("Live video in…", "Refresh discovers NDI sources, Syphon servers (macOS), Spout senders (Windows), cameras, and V4L2 capture devices (Linux). NDI needs the NDI 6 runtime. Live inputs carry video only; the latest good picture is held if the stream pauses."),
                 ]),
                 B::Note("Files", "Files are read with ffmpeg, which comes with NTSC Synth. A file that will not open is reported in red in the **Status** tab of the right column, which also counts the pictures that arrived late."),
                 B::P("The line next to the buttons says what is playing. The transport bar at the bottom of the window, under the inspector, shows each playing file's position and length; click or drag along it to seek. With a folder it also has the previous and next buttons and the file's place in the list."),
@@ -83,7 +84,7 @@ pub static PAGE: Page = Page {
         },
         Setting {
             key: "timing",
-            does: "How the motion of the file is spread over the TV's fields. It changes how motion looks, not what the picture is. Test patterns that move follow it too.",
+            does: "How the motion of the file is spread over the TV's fields. It changes how motion looks, not what the picture is. Test patterns that move follow it too. A live input's latest picture supplies both fields.",
             about: "An analog TV does not draw a frame all at once. It draws it as two **fields**: first every other line, then the lines in between. The 525-line standards (NTSC, PAL-M) draw 59.94 fields a second, the 625-line ones (PAL, SECAM) 50. The two fields of a frame can show the same moment or two different moments, and that difference is much of what makes video look like video and film look like film.",
             choices: &[
                 ("Progressive 29.97p / 25p (both fields from one picture)", "Both fields of a frame come from the same picture: 29.97 different pictures a second on 525 lines, 25 on 625. This is how progressive video, most web video, looks."),

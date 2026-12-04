@@ -8,6 +8,32 @@ The compiler version is fixed in `rust-toolchain.toml` (Rust 1.97.0). The first 
 through rustup and downloads the libraries listed in `Cargo.lock` from crates.io. A release build
 optimises the whole program at once, so it takes several minutes.
 
+## On macOS (including Apple Silicon)
+
+1. Install Rust through <https://rustup.rs> and the Xcode Command Line Tools (`xcode-select --install`).
+2. Install `ffmpeg` on your `PATH`, for example with `brew install ffmpeg`.
+3. Run `cargo build --release`; open `target/release/ntsc_synth`.
+
+The build uses Metal and bundles a universal (arm64 + x86_64) Syphon framework through
+`syphon-core`. No separate Syphon installation is needed.
+
+## Live video input and output
+
+Select a Source module and use **Live video in… → Refresh** to discover sources. Enable outputs
+under **Audio / record → Live video output**. The main TV's decoded picture is sent; live video
+inputs and outputs do not carry audio.
+
+- **NDI (macOS, Windows, Linux):** install the NDI 6 runtime from
+  <https://ndi.video/tools/> or the NDI SDK. Building needs no NDI SDK. At run time the library is
+  loaded from beside the executable, `NDI_RUNTIME_DIR_V6`, or the system library path. Without it,
+  NDI sources are not available and enabling NDI output reports an error.
+- **Syphon (macOS):** input and output need no separate installation. An old Intel-only framework
+  in `/Library/Frameworks` can interfere; the bundled universal framework is searched first.
+- **Spout (Windows):** included automatically; no separate installation is needed.
+- **V4L2 (Linux):** capture devices appear as inputs. Output needs a `v4l2loopback` device, for
+  example `sudo modprobe v4l2loopback devices=1 video_nr=10 exclusive_caps=1`, then select
+  `/dev/video10` as the output. Device access may require membership of the `video` group.
+
 ## On Windows
 
 1. Install Rust from <https://rustup.rs> (`rustup-init.exe`). When it asks about the Visual Studio

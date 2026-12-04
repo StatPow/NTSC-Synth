@@ -114,6 +114,7 @@ struct App {
     dialog_open: Arc<std::sync::atomic::AtomicBool>,
     /// (v0.8.148) The top bar's logo with its lettering.
     lockup: logo::Lockup,
+    external: ntsc_core::external_io::ExternalVideo,
 }
 
 /// (v0.8.126) What a preset dialog on its own thread answered.
@@ -407,6 +408,7 @@ impl App {
         // can the GPU encoder record? (found out once, in the background)
         ntsc_core::record::probe_nvenc();
         let shared = Shared::new();
+        let external = ntsc_core::external_io::ExternalVideo::new(cc.wgpu_render_state.as_ref(), shared.external.clone());
         let ctx = cc.egui_ctx.clone();
         let sim = pipeline::spawn(shared.clone(), Box::new(move || ctx.request_repaint()));
         let ctl = shared.controls.lock().unwrap().clone();
@@ -448,6 +450,7 @@ impl App {
             dialog: Default::default(),
             dialog_open: Default::default(),
             lockup: Default::default(),
+            external,
         };
         // a preset given on the command line (e.g. a .json dropped on the exe)
         if let Some(path) = std::env::args().skip(1).find(|a| a.to_ascii_lowercase().ends_with(".json")) {
@@ -519,7 +522,7 @@ impl App {
         self.pb.sel = None;
     }
 
-    /// Recording, speakers, captions.
+    /// Recording, speakers, captions, live video outputs.
     fn audio_tab(&mut self, ui: &mut egui::Ui) {
         let c = &mut self.ctl;
         // ((v0.8.146) settings rows: switch, slider, drop-downs in place of radio buttons — a
@@ -619,6 +622,8 @@ impl App {
                 ui.weak(path);
             }
         }
+        crate::ui_kit::group_heading(ui, "Live video output");
+        self.external.outputs_ui(ui);
     }
 
     /// Seek bars for every Source module playing a file: click or drag to
@@ -1477,6 +1482,8 @@ impl eframe::App for App {
                 n.data = p.display().to_string();
             }
         }
+        self.pb.external_inputs.tick();
+        self.external.tick(&self.ctl.patch);
 
         // Presentation at real time (`present.rs`): whole fields every k
         // refreshes on a monitor at a multiple of the field rate, else (Auto)

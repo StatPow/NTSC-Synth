@@ -29,7 +29,7 @@ rayon = "1.11"
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "clipboard"] }
 rfd = "0.17"
 rustfft = "6"
-cpal = "0.16"
+cpal = "0.18"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fontdue = "0.9"
@@ -38,6 +38,10 @@ epaint_default_fonts = "0.37"
 mimalloc = { version = "0.1", default-features = false }
 # (v0.8.148) the logo's lettering drawn from its vector file (paths only: no text, no images)
 resvg = { version = "0.50", default-features = false }
+rustjay-io = { git = "https://github.com/BlueJayLouche/rustjay-engine.git", rev = "a4eb763eab8a8ee992cfe0c8d7c447522c03c16c", default-features = false, features = ["ndi", "webcam"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+syphon-core = "0.4.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Threading", "Win32_Media", "Win32_System_SystemInformation", "Win32_Foundation", "Win32_System_WindowsProgramming", "Win32_System_Performance", "Win32_UI_WindowsAndMessaging", "Win32_System_LibraryLoader", "Win32_UI_HiDpi", "Win32_Graphics_Gdi"] }

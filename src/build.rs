@@ -14,6 +14,14 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/logo/NTSC_Synth.ico");
     println!("cargo:rerun-if-changed=src/build.rs");
     let target = std::env::var("TARGET").unwrap_or_default();
+    if target.contains("apple-darwin") {
+        if let Ok(dir) = std::env::var("DEP_SYPHON_FRAMEWORK_DIR") {
+            println!("cargo:rustc-link-search=framework={dir}");
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
+        }
+        println!("cargo:rustc-link-search=framework=/Library/Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/Library/Frameworks");
+    }
     if !target.contains("windows") {
         return;
     }
