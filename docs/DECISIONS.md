@@ -5128,3 +5128,37 @@ levels with environmental noise (P3), drag-only motion. Tests: `cargo test … -
         top bar under Xvfb at 1920 × 1100 (the longer slider, a press mid-track caught on its
         way at 1/359× towards 1/1000, the slowed controls after). CRTX itself was not run: no
         GPU with ray tracing here.
+438. (after v0.8.165, pull request #2 by BlueJayLouche) Live video in and out: NDI, Spout
+     (Windows), Syphon (macOS), cameras and V4L2 (Linux), through his `rustjay-io`
+     (`src/external_io.rs`).
+     a. Its controls made the program's own, in sections of their own: *Live inputs* (the
+        Source) and *Live outputs* (the Audio / record tab). The Source's live input is a group
+        well after its first settings (`settings_ui::section`, and `section_row`: a setting's row
+        with the pin's place left empty and an ⓘ; `choice`; `action`: a button where the fields
+        start, its status after it; `patch_ui::live_inputs`):
+        *Live input* (None, the sources found, the one playing even when the last search did not
+        find it) and *Sources* (Refresh: not searched yet, searching…, none found, N found). Its ⓘ
+        opens the Help page's new *Live inputs* section. The Audio / record tab's outputs are
+        that tab's switch rows, each with its name in a field row under it (`App::live_outputs`;
+        `ExternalVideo::apply` and `errors`: the library draws nothing). The line beside the
+        Source's buttons shows a live input's name (`SourceSpec::label`), not its data.
+     b. `rustjay-io` and `rustjay-core` 0.2.0 are built from a copy in `external/rustjay`: their
+        crates.io packages (the same files as rustjay-engine commit a4eb763, which was reviewed;
+        no code changed, rustjay-io's own 57 Windows warnings allowed in its `Cargo.toml`), through
+        `[patch.crates-io]`, so the build needs nothing from their author. The
+        rule (`external/README.md`): outside code the program needs that is not an ordinary
+        crates.io library is copied into `external/<name>/` with its origin, changes and licence.
+        Ordinary crates.io libraries stay pinned in `Cargo.lock`: a published version cannot be
+        deleted.
+     c. Licences: `licenses/rust-crates.md` made again with cargo-about (the pull request's
+        libraries were not in it; the IJG licence of `mozjpeg` / `mozjpeg-sys`, which the camera
+        input brings, accepted). THIRD_PARTY_NOTICES: the Independent JPEG Group statement the
+        IJG licence asks for, and the NDI trademark notice. BUILDING.md: the macOS sections of
+        pull requests #1 and #2 made one; live video's run-time needs under *Live video*.
+     d. Known: the Windows exe now imports Media Foundation (`mf.dll`, `mfplat.dll`,
+        `mfreadwrite.dll`: nokhwa's camera backend), so it does not start on Windows N editions
+        without the Media Feature Pack. rustjay's camera capture decodes every image as YUYV,
+        though it may open a camera in MJPEG or NV12.
+     e. Checked: the Linux build run under Xvfb (the sections, Refresh, the menu, the ⓘ, the
+        tabs); the Windows release build compiled (34.08 MB; v0.8.165's 33.03 MB). macOS not
+        compiled.

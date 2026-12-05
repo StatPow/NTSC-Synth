@@ -70,6 +70,14 @@ rustfft = "6"
 glam = { version = "0.30", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 
+# rustjay-io and rustjay-core (live video in and out: src/external_io.rs) are built from the copy
+# in external/rustjay, their crates.io 0.2.0 release (code unchanged), so building NTSC Synth
+# needs nothing from their author. Other outside code that is not an ordinary crates.io library
+# is copied into external/ the same way: see external/README.md.
+[patch.crates-io]
+rustjay-io = { path = "external/rustjay/rustjay-io" }
+rustjay-core = { path = "external/rustjay/rustjay-core" }
+
 [profile.release]
 opt-level = 3
 lto = "fat"

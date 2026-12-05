@@ -1,6 +1,5 @@
 //! Live video input and output through rustjay-engine's `rustjay-io` backends.
 
-use eframe::egui;
 use rustjay_io::{InputManager, OutputManager};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -264,11 +263,24 @@ fn uyvy_to_rgb(data: &[u8], width: usize, height: usize) -> Result<Vec<u8>, Stri
 pub struct InputCatalog {
     manager: InputManager,
     last_syphon: Instant,
+    /// Refresh was pressed at least once (nothing is searched before).
+    searched: bool,
 }
 
 impl InputCatalog {
     pub fn refresh(&mut self) {
         self.manager.begin_refresh_devices();
+        self.searched = true;
+    }
+
+    /// A search is running (NDI takes about 2 s).
+    pub fn searching(&self) -> bool {
+        self.manager.is_discovering()
+    }
+
+    /// Refresh was pressed at least once.
+    pub fn searched(&self) -> bool {
+        self.searched
     }
 
     pub fn tick(&mut self) {
@@ -329,6 +341,7 @@ impl Default for InputCatalog {
         Self {
             manager: InputManager::new(),
             last_syphon: Instant::now() - Duration::from_secs(1),
+            searched: false,
         }
     }
 }
@@ -544,7 +557,9 @@ impl ExternalVideo {
         }
     }
 
-    fn sync_outputs(&mut self) {
+    /// Applies `settings`: the outputs switched on start, those switched off stop (the app calls
+    /// it while its Audio / record tab shows them).
+    pub fn apply(&mut self) {
         let config = self.cpu_config();
         self.hub.set_enabled(
             self.settings.ndi || self.settings.syphon || self.settings.spout || self.settings.v4l2,
@@ -784,46 +799,9 @@ impl ExternalVideo {
         }
     }
 
-    pub fn outputs_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.settings.ndi, "NDI");
-            ui.add_enabled(
-                !self.settings.ndi,
-                egui::TextEdit::singleline(&mut self.settings.ndi_name).desired_width(150.0),
-            );
-        });
-        #[cfg(target_os = "macos")]
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.settings.syphon, "Syphon");
-            ui.add_enabled(
-                !self.settings.syphon,
-                egui::TextEdit::singleline(&mut self.settings.syphon_name).desired_width(150.0),
-            );
-        });
-        #[cfg(target_os = "windows")]
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.settings.spout, "Spout");
-            ui.add_enabled(
-                !self.settings.spout,
-                egui::TextEdit::singleline(&mut self.settings.spout_name).desired_width(150.0),
-            );
-        });
-        #[cfg(target_os = "linux")]
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut self.settings.v4l2, "V4L2 loopback");
-            ui.add_enabled(
-                !self.settings.v4l2,
-                egui::TextEdit::singleline(&mut self.settings.v4l2_path).desired_width(150.0),
-            );
-        });
-        ui.weak("Video only. Sends the main TV's decoded picture; NDI needs the NDI 6 runtime.");
-        if let Some(error) = lock(&self.cpu_error).clone() {
-            ui.colored_label(egui::Color32::from_rgb(255, 120, 100), error);
-        }
-        if let Some(error) = &self.syphon_error {
-            ui.colored_label(egui::Color32::from_rgb(255, 120, 100), error);
-        }
-        self.sync_outputs();
+    /// The outputs' errors now (the NDI / Spout / V4L2 sender's, the Syphon server's).
+    pub fn errors(&self) -> Vec<String> {
+        lock(&self.cpu_error).iter().chain(self.syphon_error.iter()).cloned().collect()
     }
 }
 

@@ -622,8 +622,44 @@ impl App {
                 ui.weak(path);
             }
         }
-        crate::ui_kit::group_heading(ui, "Live video output");
-        self.external.outputs_ui(ui);
+        // (the main TV's picture to other programs: the Live outputs, in this tab's look)
+        crate::ui_kit::group_heading(ui, "Live outputs");
+        self.live_outputs(ui, w);
+    }
+
+    /// The Live outputs (`external_io::ExternalVideo`), as this tab's other settings: each
+    /// output's switch, then the name it sends under in a field (set while the output is off: a
+    /// sender keeps its name while it sends).
+    fn live_outputs(&mut self, ui: &mut egui::Ui, w: f32) {
+        use crate::ui_kit::{named_row, switch_row};
+        let name_row = |ui: &mut egui::Ui, label: &str, name: &mut String, on: bool| {
+            named_row(ui, w, label, |ui, _| {
+                ui.add_enabled(!on, egui::TextEdit::singleline(name).desired_width(f32::INFINITY));
+            });
+        };
+        let s = &mut self.external.settings;
+        switch_row(ui, &mut s.ndi, "NDI output", w);
+        name_row(ui, "NDI name", &mut s.ndi_name, s.ndi);
+        #[cfg(target_os = "macos")]
+        {
+            switch_row(ui, &mut s.syphon, "Syphon output", w);
+            name_row(ui, "Syphon name", &mut s.syphon_name, s.syphon);
+        }
+        #[cfg(target_os = "windows")]
+        {
+            switch_row(ui, &mut s.spout, "Spout output", w);
+            name_row(ui, "Spout name", &mut s.spout_name, s.spout);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            switch_row(ui, &mut s.v4l2, "V4L2 loopback output", w);
+            name_row(ui, "V4L2 device", &mut s.v4l2_path, s.v4l2);
+        }
+        ui.weak("Video only: the main TV's picture. NDI needs the NDI 6 runtime.");
+        for e in self.external.errors() {
+            ui.colored_label(Color32::from_rgb(255, 120, 100), e);
+        }
+        self.external.apply();
     }
 
     /// Seek bars for every Source module playing a file: click or drag to

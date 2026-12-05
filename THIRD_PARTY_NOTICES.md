@@ -14,10 +14,16 @@ with the full text of each licence.
 Rust's standard library, also built into the program, is by the Rust Project Contributors under
 MIT or Apache-2.0: [licenses/rust-std.txt](licenses/rust-std.txt).
 
-Live video I/O uses [rustjay-engine's `rustjay-io`](https://github.com/BlueJayLouche/rustjay-engine)
-under MIT. On macOS, `syphon-core` supplies the Syphon framework (BSD 2-Clause); its notice is in
-[licenses/syphon.txt](licenses/syphon.txt). NDI support loads the separately licensed, proprietary
-NDI 6 runtime at run time; that runtime is not included.
+Live video in and out uses `rustjay-io` and `rustjay-core` from
+[rustjay-engine](https://github.com/BlueJayLouche/rustjay-engine), under MIT; their code is copied
+in [external/rustjay](external/rustjay/README.md). On macOS, `syphon-core` supplies the Syphon
+framework (BSD 2-Clause); its notice is in [licenses/syphon.txt](licenses/syphon.txt). NDI support
+loads the separately licensed, proprietary NDI 6 runtime at run time; that runtime is not included.
+NDI® is a registered trademark of Vizrt NDI AB.
+
+The camera input includes the JPEG library of the `mozjpeg` crates (libjpeg-turbo, under the IJG,
+BSD 3-Clause and zlib licences: their texts are in [licenses/rust-crates.md](licenses/rust-crates.md)).
+This software is based in part on the work of the Independent JPEG Group.
 
 ## Fonts built into the program
 

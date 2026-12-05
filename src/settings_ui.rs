@@ -466,7 +466,12 @@ fn pin(ui: &mut Ui, r: Rect, id: Id, on: &mut bool, a: Color32) -> Response {
 /// (v0.8.161) A setting's help button (an ⓘ, beside its pin) centred on `c`: opens the Help tab
 /// at the setting's entry.
 fn info(ui: &mut Ui, c: Pos2, id: Id) -> Response {
-    let resp = ui.interact(Rect::from_center_size(c, Vec2::new(22.0, 22.0)), id, Sense::click()).on_hover_text("Help: what this setting does and what it is");
+    info_with(ui, c, id, "Help: what this setting does and what it is")
+}
+
+/// `info` with its own words under the pointer (a `section`'s rows: not settings).
+fn info_with(ui: &mut Ui, c: Pos2, id: Id, hover: &str) -> Response {
+    let resp = ui.interact(Rect::from_center_size(c, Vec2::new(22.0, 22.0)), id, Sense::click()).on_hover_text(hover);
     let hov = resp.hovered();
     let p = ui.painter();
     if hov {
@@ -804,6 +809,67 @@ pub fn rows_cols(ui: &mut Ui, ps: &mut [Param], salt: &str, col_w: f32, a: Color
         }
     });
     changed
+}
+
+// ---------------------------------------------------------------- a section of other controls
+
+/// A group's well, as `rows` draws one, for controls that are not the module's settings (the
+/// Source's live video: its "Live inputs" section): its title, then the rows `add` draws (`add`
+/// gets the rows' width; `section_row` lays each one out). `first`: the list's first well (no
+/// space above it).
+pub fn section(ui: &mut Ui, title: &str, a: Color32, first: bool, add: impl FnOnce(&mut Ui, f32)) {
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let w = crate::ui_kit::row_width(ui).min(crate::ui_kit::LIST_MAX);
+    let left = ui.cursor().left();
+    let mut well = None;
+    open_well(ui, title, first, &mut well, w, a);
+    add(ui, w);
+    close_well(ui, &mut well, left, w);
+}
+
+/// A row of a `section`, `w` wide, laid out as a setting's row in the inspector: the pin's place
+/// left empty (nothing to pin: not a setting), the ⓘ (`hover`: its words under the pointer), then
+/// the rectangle the name and the field go in (`choice`, `action`), as a setting's. That
+/// rectangle, and whether the ⓘ was clicked. `gap`: a row above it in the well.
+pub fn section_row(ui: &mut Ui, w: f32, id: Id, gap: bool, hover: &str) -> (Rect, bool) {
+    if gap {
+        ui.add_space(ROW_GAP);
+    }
+    let (row, _) = ui.allocate_exact_size(Vec2::new(w, ROW_H), Sense::hover());
+    let inner = row.shrink2(Vec2::new(INSET, 0.0));
+    let x = inner.left();
+    let clicked = info_with(ui, Pos2::new(x + PIN_W + 8.0, inner.center().y), id.with("info"), hover).clicked();
+    (Rect::from_min_max(Pos2::new(x + PIN_W + INFO_W, inner.top()), inner.max), clicked)
+}
+
+/// A button in `r` (a `section`'s row): its name as a setting's, the button where the fields
+/// start (a field a little raised in the well, as a drop-down's; its edge under the pointer),
+/// `status` dim after it. The button's response.
+pub fn action(ui: &mut Ui, r: Rect, id: Id, label: &str, button: &str, status: &str) -> Response {
+    let nw = name_w(r.width());
+    let mid = r.center().y;
+    let fb = inter(12.5, true);
+    let bw = text_w(ui, button, &fb) + 24.0;
+    let br = Rect::from_min_size(Pos2::new(r.left() + nw + 8.0, mid - FIELD_H / 2.0), Vec2::new(bw, FIELD_H));
+    let mut resp = ui.interact(br, id, Sense::click());
+    let hov = resp.hovered();
+    {
+        let p = ui.painter();
+        p.rect_filled(br, 6.0, if resp.is_pointer_button_down_on() { PRESS } else { IN_WELL });
+        if hov {
+            p.rect_stroke(br, 6.0, Stroke::new(1.0, EDGE_HOVER), StrokeKind::Inside);
+        }
+    }
+    say(ui, button, &fb, br.center(), Align::Center, if hov { th::TEXT } else { LABEL }, bw, 0.0);
+    if !status.is_empty() {
+        let sx = br.right() + 10.0;
+        say(ui, status, &inter(12.0, false), Pos2::new(sx, mid), Align::Min, th::TEXT_DIM, (r.right() - sx).max(1.0), 0.0);
+    }
+    let cut = say(ui, label, &inter(12.5, false), Pos2::new(r.left(), mid), Align::Min, name_col(ui.rect_contains_pointer(r)), nw, 0.0).1;
+    if cut {
+        resp = resp.on_hover_text(label);
+    }
+    resp
 }
 
 // ---------------------------------------------------------------- tabs, buttons, words

@@ -19,15 +19,36 @@ pub static PAGE: Page = Page {
             id: "use",
             head: "Choosing what it plays",
             body: &[
-                B::P("The buttons and live-source menu above the settings choose what the Source plays:"),
+                B::P("The three buttons above the settings choose what the Source plays. Live video, from another program or a camera, is chosen in the **Live inputs** section of the settings (see **Live inputs** below)."),
                 B::Terms(&[
                     ("Open video / image…", "Plays a file. Video: MP4, MKV, MOV, AVI, WebM, MPEG, TS, WMV, FLV and VOB (anything ffmpeg reads). Images: PNG, JPEG, BMP, WebP, TIFF and TGA are held on screen; an animated GIF plays like a short clip. You can also drop a file on the window."),
                     ("Open folder (playlist)…", "Plays every video in a folder, one after the other, in the order set by **Folder: order**. The previous and next buttons of the transport bar move through the list."),
                     ("Test pattern", "Closes the file, folder or live stream and shows the test pattern chosen in **Test pattern (no file)**."),
-                    ("Live video in…", "Refresh discovers NDI sources, Syphon servers (macOS), Spout senders (Windows), cameras, and V4L2 capture devices (Linux). NDI needs the NDI 6 runtime. Live inputs carry video only; the latest good picture is held if the stream pauses."),
                 ]),
                 B::Note("Files", "Files are read with ffmpeg, which comes with NTSC Synth. A file that will not open is reported in red in the **Status** tab of the right column, which also counts the pictures that arrived late."),
                 B::P("The line next to the buttons says what is playing. The transport bar at the bottom of the window, under the inspector, shows each playing file's position and length; click or drag along it to seek. With a folder it also has the previous and next buttons and the file's place in the list."),
+            ],
+        },
+        Section {
+            // (its ⓘ in the Settings tab opens the page here: `patch_ui::LIVE_INPUTS_HELP`)
+            id: "live_inputs",
+            head: "Live inputs",
+            body: &[
+                B::P("The **Live inputs** section of the settings plays live video in place of a file: the picture of another program, a camera or a capture device. It can take:"),
+                B::Terms(&[
+                    ("NDI", "Video over the local network, from any program or device that sends NDI, on this computer or another one. Needs the NDI 6 runtime, from ndi.video."),
+                    ("Spout", "Windows: the picture another program on this computer shares through Spout."),
+                    ("Syphon", "macOS: the picture another program on this Mac shares through Syphon."),
+                    ("Camera", "Windows and macOS: a webcam or a capture card."),
+                    ("V4L2", "Linux: a camera, a capture card or a loopback device."),
+                ]),
+                B::Terms(&[
+                    ("Live input", "The live source the Source plays. **None** plays the file or the test pattern instead. Choosing a source closes the file; the **Test pattern** button ends the live input."),
+                    ("Sources: Refresh", "Looks for live sources: NDI sources on the network (for about 2 seconds), Spout senders, cameras and capture devices. It looks only when pressed. Syphon servers show up by themselves."),
+                ]),
+                B::Note("Live video", "A live input brings the picture only: its sound is not taken, and the Audio jacks are silent. The Framing settings place a live picture as they place a file's (Auto-crop excepted). If the stream stops, its last picture stays on screen. A source that cannot start, or an NDI source that is lost, is reported in red in the **Status** tab."),
+                B::P("The **Audio / record** tab has a **Live outputs** section for the other way: it sends the main TV's picture to other programs, as an NDI source, a Spout sender (Windows), a Syphon server (macOS) or a V4L2 loopback device (Linux). Every output is off until switched on. Its name is set while it is off."),
+                B::P("NDI® is a registered trademark of Vizrt NDI AB."),
             ],
         },
         Section {

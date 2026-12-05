@@ -1,0 +1,24 @@
+[package]
+name = "rustjay-core"
+version = "0.2.0"
+edition = "2024"
+description = "Shared types, traits, and state for rustjay-engine"
+license = "MIT"
+repository = "https://github.com/BlueJayLouche/rustjay-engine"
+keywords = ["vj", "video", "graphics", "wgpu", "real-time"]
+categories = ["graphics", "multimedia::video"]
+
+[dependencies]
+serde      = { workspace = true }
+serde_json = { workspace = true }
+log        = { workspace = true }
+wgpu       = { workspace = true }
+bytemuck   = { workspace = true }
+uuid       = { workspace = true }
+
+[features]
+# NDI output command variants.
+default = []
+ndi     = []
+link    = []
+prodj   = []

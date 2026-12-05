@@ -3260,7 +3260,9 @@ impl PatchUi {
         }
         match kind.as_str() {
             "source" => {
-                let what = if node.data.is_empty() { "test pattern (choose it below)".to_string() } else { node.data.clone() };
+                // (a live input: its name as the Live inputs menu has it, not how the patch stores it)
+                let live = ntsc_core::external_io::SourceSpec::parse(&node.data).map(|s| s.label());
+                let what = if node.data.is_empty() { "test pattern (choose it below)".to_string() } else { live.unwrap_or_else(|| node.data.clone()) };
                 let b = crate::settings_ui::action_row(ui, &["Open video / image…", "Open folder (playlist)…", "Test pattern"], &what);
                 if b[0].clicked() {
                     // (a still image is held; a GIF plays like a clip) ((v0.8.126) the dialog
@@ -3283,27 +3285,7 @@ impl PatchUi {
                 if b[2].clicked() {
                     node.data.clear();
                 }
-                let options = self.external_inputs.options();
-                ui.horizontal(|ui| {
-                    let selected = ntsc_core::external_io::SourceSpec::parse(&node.data).map(|s| s.label()).unwrap_or_else(|| "Live video in…".into());
-                    egui::ComboBox::from_id_salt(("live_input", id))
-                        .selected_text(selected)
-                        .width(280.0)
-                        .show_ui(ui, |ui| {
-                            for (value, label) in &options {
-                                if ui.selectable_label(node.data == *value, label).clicked() {
-                                    node.data.clone_from(value);
-                                }
-                            }
-                            if options.is_empty() {
-                                ui.weak("No live sources found");
-                            }
-                        });
-                    if ui.button("Refresh").clicked() {
-                        self.external_inputs.refresh();
-                    }
-                });
-                crate::settings_ui::note(ui, "Live video: NDI (all platforms), Syphon (macOS), Spout (Windows), cameras, and V4L2 capture (Linux). The latest picture is held if the stream pauses; live audio is not captured.");
+                // (its live video: the Live inputs section, among the settings below)
             }
             "fx_reverb" => {
                 // (v0.8.160) the convolution's own impulse response: a WAV file (other sound files
@@ -3621,14 +3603,41 @@ impl PatchUi {
         let fixed: Vec<Option<String>> = (0..np).map(|i| modules::knob_text(&node.kind, &node.params, node.params.0[i].key)).collect();
         let trio: Vec<bool> = (0..np).map(|i| trio_at(&node.params.0, i)).collect();
         let salt = format!("insp{id}");
+        // (the Source's live video: its own well, "Live inputs", after its first group of settings —
+        // in the first column, under what it plays — at the index of the first setting after it)
+        let live_at = (kind == "source").then(|| node.params.0.iter().position(|p| !p.group.is_empty()).unwrap_or(np));
+        let live_opts = if live_at.is_some() { self.external_inputs.options() } else { Vec::new() };
+        let live_found = if self.external_inputs.searching() {
+            "searching…".to_string()
+        } else if !self.external_inputs.searched() && live_opts.is_empty() {
+            "not searched yet".to_string()
+        } else if live_opts.is_empty() {
+            "none found".to_string()
+        } else {
+            format!("{} found", live_opts.len())
+        };
+        let (mut live_refresh, mut live_help) = (false, false);
         let n = &mut *node;
         // ((v0.8.161) a setting's ⓘ: the Help tab at its entry)
         let mut help_click: Option<&'static str> = None;
         let hc = &mut help_click;
         egui::ScrollArea::vertical().id_salt(("insp", id)).show(ui, |ui| {
             let mut col = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
+                let split = live_at.filter(|&k| range.start < k && k <= range.end);
+                let end = split.unwrap_or(range.end);
                 let ex = crate::settings_ui::Extra { pinned: &mut n.pinned[..], depth: &mut n.depth[..], mods: &mods, trio: &trio, fixed: &fixed, base: range.start, help: Some(&mut *hc) };
-                crate::settings_ui::rows(ui, &mut n.params.0[range], &salt, Some(ex), accent);
+                crate::settings_ui::rows(ui, &mut n.params.0[range.start..end], &salt, Some(ex), accent);
+                if let Some(k) = split {
+                    let (r, h) = live_inputs(ui, egui::Id::unique(("live_inputs", id)), &mut n.data, &live_opts, &live_found, accent);
+                    live_refresh |= r;
+                    live_help |= h;
+                    if k < range.end {
+                        // (the space `rows` leaves between two wells)
+                        ui.add_space(10.0);
+                        let ex = crate::settings_ui::Extra { pinned: &mut n.pinned[..], depth: &mut n.depth[..], mods: &mods, trio: &trio, fixed: &fixed, base: k, help: Some(&mut *hc) };
+                        crate::settings_ui::rows(ui, &mut n.params.0[k..range.end], &salt, Some(ex), accent);
+                    }
+                }
             };
             if starts.len() <= 2 {
                 col(ui, 0..np);
@@ -3645,6 +3654,14 @@ impl PatchUi {
             self.help.open_setting(k, ui.input(|i| i.time));
             ui.ctx().request_repaint();
         }
+        if live_refresh {
+            self.external_inputs.refresh();
+        }
+        if live_help {
+            self.insp_info = true;
+            self.help.open_setting(LIVE_INPUTS_HELP, ui.input(|i| i.time));
+            ui.ctx().request_repaint();
+        }
         // ((v0.8.143) stepped knobs on their steps: the slider dragged between two, or another
         // codec chosen)
         modules::snap_params(&node.kind, &mut node.params);
@@ -3656,6 +3673,56 @@ impl PatchUi {
             self.sel = None;
         }
     }
+}
+
+/// The Source's help page section on its live video (`help::source`): its ⓘ opens the Help tab there.
+const LIVE_INPUTS_HELP: &str = "live_inputs";
+
+/// The Source's "Live inputs" section (`settings_ui::section`): the live video it plays in place of
+/// a file — `data`, the module's data, as `external_io::SourceSpec` writes it — chosen from the
+/// sources found (`opts`: each one's data and words; `found`: how many, beside Refresh). The one
+/// playing stays in the list when the last search did not find it (a preset's). (Refresh clicked,
+/// an ⓘ clicked.)
+fn live_inputs(ui: &mut egui::Ui, id: egui::Id, data: &mut String, opts: &[(String, String)], found: &str, accent: Color32) -> (bool, bool) {
+    use ntsc_core::external_io::SourceSpec;
+    // the choices: none (the file or the test pattern), the sources found, the one playing
+    let mut values: Vec<Option<String>> = vec![None];
+    let mut words: Vec<String> = vec!["None (file or test pattern)".into()];
+    for (v, w) in opts {
+        values.push(Some(v.clone()));
+        words.push(w.clone());
+    }
+    let now = SourceSpec::parse(data).map(|s| (s.encode(), s.label()));
+    let mut idx = 0;
+    if let Some((v, w)) = now {
+        idx = match values.iter().position(|x| x.as_deref() == Some(v.as_str())) {
+            Some(k) => k,
+            None => {
+                values.push(Some(v));
+                words.push(w);
+                values.len() - 1
+            }
+        };
+    }
+    let hover = "Help: live video in the Source";
+    let (mut refresh, mut help) = (false, false);
+    crate::settings_ui::section(ui, "Live inputs", accent, false, |ui, w| {
+        let (r, h) = crate::settings_ui::section_row(ui, w, id.with("live"), false, hover);
+        help |= h;
+        let names: Vec<&str> = words.iter().map(String::as_str).collect();
+        if crate::settings_ui::choice(ui, r, id.with("live"), "Live input", &mut idx, &names).changed() {
+            match &values[idx] {
+                Some(v) => data.clone_from(v),
+                None => data.clear(),
+            }
+        }
+        let (r, h) = crate::settings_ui::section_row(ui, w, id.with("find"), true, hover);
+        help |= h;
+        refresh = crate::settings_ui::action(ui, r, id.with("find"), "Sources", "Refresh", found)
+            .on_hover_text("Look for live sources: NDI on the network, Spout senders, cameras, capture devices")
+            .clicked();
+    });
+    (refresh, help)
 }
 
 /// Does an R, G, B parameter trio start at `i` (keys `x_r`, `x_g`, `x_b`): the inspector gives it
