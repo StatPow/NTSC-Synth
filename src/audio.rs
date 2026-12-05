@@ -152,15 +152,15 @@ fn desktop_capture(ring: &Arc<Mutex<VecDeque<[f32; 2]>>>, rate: &Arc<std::sync::
     let dev = host.default_output_device().ok_or("no audio output device")?;
     let sc = dev.default_output_config().map_err(|e| e.to_string())?;
     let cfg: cpal::StreamConfig = sc.config();
-    rate.store(cfg.sample_rate.0, Ordering::Relaxed);
+    rate.store(cfg.sample_rate, Ordering::Relaxed);
     let ch = cfg.channels.max(1) as usize;
-    let cap = cfg.sample_rate.0 as usize * 2;
-    fn build<T: cpal::SizedSample + Send + 'static>(dev: &cpal::Device, cfg: &cpal::StreamConfig, ch: usize, cap: usize, ring: Arc<Mutex<VecDeque<[f32; 2]>>>) -> Result<cpal::Stream, cpal::BuildStreamError>
+    let cap = cfg.sample_rate as usize * 2;
+    fn build<T: cpal::SizedSample + Send + 'static>(dev: &cpal::Device, cfg: &cpal::StreamConfig, ch: usize, cap: usize, ring: Arc<Mutex<VecDeque<[f32; 2]>>>) -> Result<cpal::Stream, cpal::Error>
     where
         f32: cpal::FromSample<T>,
     {
         dev.build_input_stream(
-            cfg,
+            cfg.clone(),
             move |data: &[T], _: &cpal::InputCallbackInfo| {
                 let mut q = ring.lock().unwrap();
                 for fr in data.chunks(ch) {
@@ -803,16 +803,16 @@ fn build_typed<T>(
     cfg: &cpal::StreamConfig,
     ring: Arc<Mutex<OutRing>>,
     failed: Arc<AtomicBool>,
-) -> Result<cpal::Stream, cpal::BuildStreamError>
+) -> Result<cpal::Stream, cpal::Error>
 where
     T: cpal::SizedSample + cpal::FromSample<f32>,
 {
     use cpal::traits::DeviceTrait;
     let ch = cfg.channels as usize;
-    let rate = cfg.sample_rate.0;
+    let rate = cfg.sample_rate;
     let mut scratch: Vec<f32> = Vec::with_capacity(16384);
     dev.build_output_stream::<T, _, _>(
-        cfg,
+        cfg.clone(),
         move |data: &mut [T], _: &cpal::OutputCallbackInfo| {
             scratch.resize(data.len(), 0.0);
             // hiccup recorder: callback start, fill before, duration (lock
@@ -834,7 +834,7 @@ where
                 *d = T::from_sample(s.clamp(-1.0, 1.0));
             }
         },
-        move |_e: cpal::StreamError| failed.store(true, Ordering::Relaxed),
+        move |_e: cpal::Error| failed.store(true, Ordering::Relaxed),
         None,
     )
 }
@@ -846,11 +846,11 @@ fn open_stream(ring: &Arc<Mutex<OutRing>>, failed: &Arc<AtomicBool>) -> Result<c
     let dev = host.default_output_device().ok_or("no audio output device")?;
     let sup = dev.default_output_config().map_err(|e| format!("audio output config: {e}"))?;
     let cfg = sup.config();
-    lock(ring).set_rate(cfg.sample_rate.0 as f64);
-    ntsc_crtx::sound::DEVICE_RATE.store(cfg.sample_rate.0, Ordering::Relaxed);
+    lock(ring).set_rate(cfg.sample_rate as f64);
+    ntsc_crtx::sound::DEVICE_RATE.store(cfg.sample_rate, Ordering::Relaxed);
     crate::hiccup::set_info(
         "audio device",
-        format!("{} · {} Hz · {} ch · {:?} · buffer {:?} (supported {:?}) · host {:?}", dev.name().unwrap_or_default(), cfg.sample_rate.0, cfg.channels, sup.sample_format(), cfg.buffer_size, sup.buffer_size(), host.id()),
+        format!("{} · {} Hz · {} ch · {:?} · buffer {:?} (supported {:?}) · host {:?}", dev, cfg.sample_rate, cfg.channels, sup.sample_format(), cfg.buffer_size, sup.buffer_size(), host.id()),
     );
     let (r, f) = (ring.clone(), failed.clone());
     let stream = match sup.sample_format() {

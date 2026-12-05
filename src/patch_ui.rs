@@ -278,6 +278,8 @@ pub struct PatchUi {
     /// dropped meanwhile).
     picked: std::sync::Arc<std::sync::Mutex<Option<(u32, String)>>>,
     picking: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    /// Live video source discovery (Syphon stays on this UI thread).
+    pub external_inputs: ntsc_core::external_io::InputCatalog,
     /// A TV (not the first) whose window is to be shown / that is to take
     /// the main receiver's settings (the app does it).
     pub tv_show: Option<u32>,
@@ -1441,6 +1443,7 @@ impl PatchUi {
             help: Default::default(),
             picked: Default::default(),
             picking: Default::default(),
+            external_inputs: Default::default(),
             tv_show: None,
             tv_copy_main: None,
             std: std.clone(),
@@ -3280,6 +3283,27 @@ impl PatchUi {
                 if b[2].clicked() {
                     node.data.clear();
                 }
+                let options = self.external_inputs.options();
+                ui.horizontal(|ui| {
+                    let selected = ntsc_core::external_io::SourceSpec::parse(&node.data).map(|s| s.label()).unwrap_or_else(|| "Live video in…".into());
+                    egui::ComboBox::from_id_salt(("live_input", id))
+                        .selected_text(selected)
+                        .width(280.0)
+                        .show_ui(ui, |ui| {
+                            for (value, label) in &options {
+                                if ui.selectable_label(node.data == *value, label).clicked() {
+                                    node.data.clone_from(value);
+                                }
+                            }
+                            if options.is_empty() {
+                                ui.weak("No live sources found");
+                            }
+                        });
+                    if ui.button("Refresh").clicked() {
+                        self.external_inputs.refresh();
+                    }
+                });
+                crate::settings_ui::note(ui, "Live video: NDI (all platforms), Syphon (macOS), Spout (Windows), cameras, and V4L2 capture (Linux). The latest picture is held if the stream pauses; live audio is not captured.");
             }
             "fx_reverb" => {
                 // (v0.8.160) the convolution's own impulse response: a WAV file (other sound files

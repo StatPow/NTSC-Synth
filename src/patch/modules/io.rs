@@ -1,4 +1,4 @@
-//! I/O modules: Source (video file / colour bars -> R, G, B), Encoder
+//! I/O modules: Source (video file / live input / colour bars -> R, G, B), Encoder
 //! (R, G, B -> composite + S-Video / component / RGB), TV (the receiver and
 //! screen), Decoder (composite -> R, G, B), sync splitter.
 
@@ -208,6 +208,11 @@ pub struct Source {
     /// first picture) takes from a few hundred ms to over a second; in the
     /// patch's frame that stopped the whole synth at every file change.
     prep: Option<(PathBuf, usize, std::thread::JoinHandle<Option<Prepared>>)>,
+    live: Option<crate::external_io::LiveInput>,
+    live_seq: u64,
+    live_frame: Option<std::sync::Arc<crate::external_io::LiveFrame>>,
+    live_framer: crate::framing::Framer,
+    live_framing: ParamSet,
 }
 
 impl Source {
@@ -239,7 +244,7 @@ impl Source {
             ..desc(
                 "source",
                 Category::Io,
-                "A video file, or a standard test pattern (SMPTE / EBU bars, bars over red, Philips PM5544 with clock, ColorChecker, keyed rainbow, modulated staircase, red / purity fields, PLUGE, grey scale, multiburst, sweep, 2T pulse & bar, window, convergence, zone plate (still / moving), APL bounce, AV sync flash + beep, black burst, 50 % field), as R, G, B (0…1) and luma, on the line grid. Its sound (the file's, or the test tone / AV-sync beep) rides with the picture as programme audio and is also on Audio L, Audio R and Audio mono (signals: into a TV's Audio inputs, an SDR's audio inputs, or as modulation).",
+                "A video file, live input (NDI, Syphon, Spout, camera or V4L2), or a standard test pattern (SMPTE / EBU bars, bars over red, Philips PM5544 with clock, ColorChecker, keyed rainbow, modulated staircase, red / purity fields, PLUGE, grey scale, multiburst, sweep, 2T pulse & bar, window, convergence, zone plate (still / moving), APL bounce, AV sync flash + beep, black burst, 50 % field), as R, G, B (0…1) and luma, on the line grid. Its sound (the file's, or the test tone / AV-sync beep; live inputs are video-only) rides with the picture as programme audio and is also on Audio L, Audio R and Audio mono (signals: into a TV's Audio inputs, an SDR's audio inputs, or as modulation).",
                 &[],
                 &SRC_OUT,
                 None,
@@ -270,6 +275,11 @@ impl Source {
             adv_t: None,
             auto_size: None,
             prep: None,
+            live: None,
+            live_seq: 0,
+            live_frame: None,
+            live_framer: Default::default(),
+            live_framing: Default::default(),
         }
     }
     /// Previous (−1) / next (+1) file of a folder's list.
@@ -304,12 +314,15 @@ impl Source {
         self.seek = Some(t);
     }
     pub fn name(&self) -> String {
-        self.feeder.as_ref().map(|f| f.name()).unwrap_or_else(|| "Colour bars".into())
+        self.live.as_ref().map(|l| l.spec.label()).or_else(|| self.feeder.as_ref().map(|f| f.name())).unwrap_or_else(|| "Colour bars".into())
     }
     pub fn position(&self) -> Option<(f64, Option<f64>)> {
         self.feeder.as_ref().and_then(|f| f.position())
     }
     pub fn error(&self) -> Option<String> {
+        if let Some(live) = &self.live {
+            return live.snapshot().error;
+        }
         // (or the error of the clip it plays from memory: e.g. an image
         // ffmpeg opens but cannot decode, e.g. an animated WebP to an ffmpeg
         // build without an animated-WebP decoder)
@@ -333,6 +346,65 @@ impl Source {
             None => (String::new(), Default::default(), self.raster_ms),
         }
     }
+    fn process_live(&mut self, io: &mut Io) {
+        let std = self.std.clone().unwrap();
+        let snapshot = self.live.as_ref().unwrap().snapshot();
+        let freeze = self.p.on("freeze");
+        let new_frame = !freeze && snapshot.seq != self.live_seq;
+        if new_frame {
+            self.live_seq = snapshot.seq;
+            self.live_frame = snapshot.frame;
+        }
+        for q in self.framing.0.iter_mut() {
+            q.value = self.p.get(q.key);
+        }
+        let reframed = self.live_framing.0.len() != self.framing.0.len()
+            || self.live_framing.0.iter().zip(&self.framing.0).any(|(a, b)| a.key != b.key || a.value.to_bits() != b.value.to_bits());
+        let wrong_size = self.pics.fields[0].w != std.width || self.pics.fields[0].h != std.height;
+        if new_frame || reframed || wrong_size {
+            if let Some(frame) = &self.live_frame {
+                self.live_framer.render(&frame.rgb, frame.width, frame.height, frame.width as f64 / frame.height.max(1) as f64, &self.framing, std.width, std.height, &mut self.pics.fields[0]);
+                let (a, b) = self.pics.fields.split_at_mut(1);
+                b[0].clone_from(&a[0]);
+            } else {
+                self.pics.fields = [FieldImage::black(std.width, std.height), FieldImage::black(std.width, std.height)];
+            }
+            self.live_framing = self.framing.clone();
+            self.luma_ok = false;
+        }
+        let r = self.raster.as_ref().unwrap();
+        let s525 = std.scan == Scan::L525;
+        let whole = io.outs.len() >= 3 && io.outs[..3].iter().all(|o| o.len() == r.frame_len) && io.n == r.frame_len;
+        if whole {
+            let (a, rest) = io.outs.split_at_mut(1);
+            let (b, c) = rest.split_at_mut(1);
+            r.rasterize_into(s525, [&self.pics.fields[0], &self.pics.fields[1]], [&mut *a[0], &mut *b[0], &mut *c[0]]);
+        } else {
+            r.rasterize(s525, [&self.pics.fields[0], &self.pics.fields[1]], &mut self.planes);
+            for (o, p) in io.outs.iter_mut().zip(&self.planes) {
+                o.copy_from_slice(&p[..io.n]);
+            }
+        }
+        if io.outs.len() > 3 && io.used.get(3).copied().unwrap_or(true) {
+            for i in 0..io.n {
+                io.outs[3][i] = 0.299 * io.outs[0][i] + 0.587 * io.outs[1][i] + 0.114 * io.outs[2][i];
+            }
+        }
+        let na = io.audio.0.len();
+        io.audio.0.clear();
+        io.audio.1.clear();
+        io.audio.0.resize(na, 0.0);
+        io.audio.1.resize(na, 0.0);
+        for k in 0..3 {
+            if io.used.get(4 + k).copied().unwrap_or(false) {
+                if let Some(o) = io.outs.get_mut(4 + k) {
+                    let len = o.len().min(io.n);
+                    audio_to_signal(&io.audio.0, &mut self.aprev[k], &mut o[..len]);
+                }
+            }
+        }
+    }
+
     pub fn programme_audio(&self) -> bool {
         self.p.on("audio")
     }
@@ -369,6 +441,37 @@ impl Module for Source {
         }
     }
     fn set_data(&mut self, data: &str) {
+        if let Some(spec) = crate::external_io::SourceSpec::parse(data) {
+            if self.live.as_ref().is_some_and(|live| live.spec == spec) {
+                return;
+            }
+            if let Some(feeder) = self.feeder.take() {
+                drop_aside(feeder);
+            }
+            if let Some(audio) = self.audio_in.take() {
+                drop_aside(audio);
+            }
+            if let Some(prep) = self.prep.take() {
+                drop_aside(prep.2);
+            }
+            self.audio_ram = None;
+            self.file = None;
+            self.list = None;
+            self.opened = None;
+            self.live_seq = 0;
+            self.live_frame = None;
+            self.live_framing = Default::default();
+            self.live = Some(crate::external_io::LiveInput::new(spec));
+            return;
+        }
+        if self.live.take().is_some() {
+            self.live_frame = None;
+            self.opened = None;
+            self.seek = Some(0.0);
+            if let Some(std) = &self.std {
+                self.feeder = Some(Feeder::new(std));
+            }
+        }
         let f = if data.is_empty() { None } else { Some(PathBuf::from(data)) };
         // a folder: its videos as a list (the first one plays)
         if let Some(dir) = f.as_ref().filter(|p| p.is_dir()) {
@@ -388,6 +491,10 @@ impl Module for Source {
         }
     }
     fn process(&mut self, io: &mut Io) {
+        if self.live.is_some() {
+            self.process_live(io);
+            return;
+        }
         let std = self.std.clone().unwrap();
         let timing = self.p.idx("timing").min(2);
         // (a folder's files each play once; Loop repeats the list)

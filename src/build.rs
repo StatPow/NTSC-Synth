@@ -14,6 +14,23 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/logo/NTSC_Synth.ico");
     println!("cargo:rerun-if-changed=src/build.rs");
     let target = std::env::var("TARGET").unwrap_or_default();
+    if target.contains("apple-darwin") {
+        if let Ok(dir) = std::env::var("DEP_SYPHON_FRAMEWORK_DIR") {
+            println!("cargo:rustc-link-search=framework={dir}");
+            println!("cargo:rustc-link-arg=-Wl,-rpath,{dir}");
+        }
+        println!("cargo:rustc-link-search=framework=/Library/Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,/Library/Frameworks");
+        for path in ["/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS"] {
+            if std::path::Path::new(path).exists() {
+                println!("cargo:rustc-link-arg=-Wl,-rpath,{path}");
+            }
+        }
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path/../Frameworks");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path");
+        println!("cargo:rustc-link-arg=-Wl,-rpath,@loader_path");
+    }
     if !target.contains("windows") {
         return;
     }

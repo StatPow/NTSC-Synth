@@ -633,6 +633,8 @@ pub struct Shared {
     /// CRTX (v0.8.104): the running tube's drive queue, while the main TV is
     /// shown on it (the UI starts and stops it); None: the 2D screen.
     pub crtx: Mutex<Option<Arc<ntsc_crtx::Shared>>>,
+    /// Latest main-TV picture for NDI / Syphon / Spout / V4L2 output.
+    pub external: Arc<crate::external_io::FrameHub>,
 }
 
 impl Shared {
@@ -651,6 +653,7 @@ impl Shared {
             perf_active: AtomicBool::new(false),
             perf_msg: Mutex::new(None),
             crtx: Mutex::new(None),
+            external: Arc::new(crate::external_io::FrameHub::default()),
         })
     }
 }
@@ -1078,10 +1081,11 @@ fn receiver_loop(shared: Arc<Shared>, rx: std::sync::mpsc::Receiver<Job>, notify
         // slow motion one per set field (the beam draws each)
         d.by_time = job.speed >= 1.0;
         // CRTX: the main TV's picture goes to the tube as drive; the 2D screen
-        // work stops (kept only while recording: the recorder takes it)
+        // work stops unless recording or live video output needs its pictures
         let crt = shared.crtx.lock().unwrap().clone();
         d.want_drive = crt.is_some();
-        d.picture = crt.is_none() || rec.is_some();
+        let live_video = shared.external.enabled();
+        d.picture = crt.is_none() || rec.is_some() || live_video;
         if crt.is_some() != was_crt {
             was_crt = crt.is_some();
             // (the 2D screen's queued pictures are stale either way)
@@ -1317,8 +1321,8 @@ fn receiver_loop(shared: Arc<Shared>, rx: std::sync::mpsc::Receiver<Job>, notify
         // they carry the latest field's composite)
         let mut raws = raws_v.into_iter();
         let raw_last: Arc<Vec<f32>> = if slow { Arc::default() } else { Arc::new(raws.next_back().unwrap_or_default()) };
-        // (CRTX without a recording: no 2D pictures to pace or convert)
-        let pic2d = crt.is_none() || rec.is_some();
+        // (CRTX with neither recording nor live output: no 2D pictures to pace or convert)
+        let pic2d = crt.is_none() || rec.is_some() || live_video;
         if !pic2d {
             d.fields_out.clear();
             pace = Pacer::default();
@@ -1349,13 +1353,22 @@ fn receiver_loop(shared: Arc<Shared>, rx: std::sync::mpsc::Receiver<Job>, notify
         };
         if let Some(Rec { r, .. }) = rec.as_mut() {
             r.push_audio(&job.audio, &job.audio_r);
-            for (rgba, parity, ..) in &d.fields_out {
-                if job.deint == 1 {
-                    crate::record::bob_rgba(rgba, job.std.width, job.std.height, *parity, &mut bob_buf);
-                    r.push_video(&bob_buf);
-                } else {
-                    r.push_video(rgba);
-                }
+        }
+        for (rgba, parity, ..) in &d.fields_out {
+            if rec.is_none() && !live_video {
+                break;
+            }
+            let pixels = if job.deint == 1 {
+                crate::record::bob_rgba(rgba, job.std.width, job.std.height, *parity, &mut bob_buf);
+                &bob_buf
+            } else {
+                rgba
+            };
+            if live_video {
+                shared.external.publish_rgba(pixels, job.std.width, job.std.height);
+            }
+            if let Some(Rec { r, .. }) = rec.as_mut() {
+                r.push_video(pixels);
             }
         }
         let dec_ms = t.elapsed().as_secs_f32() * 1e3;

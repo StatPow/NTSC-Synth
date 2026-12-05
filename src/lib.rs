@@ -22,6 +22,7 @@ pub mod hiccup;
 pub mod lost;
 pub use ntsc_signal::encoder;
 pub mod feeder;
+pub mod external_io;
 pub mod fonts;
 pub mod framing;
 pub mod image_stages;
